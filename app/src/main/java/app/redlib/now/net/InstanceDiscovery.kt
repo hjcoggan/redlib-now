@@ -14,7 +14,7 @@ import java.net.URL
  */
 object InstanceDiscovery {
 
-    const val DEFAULT_INSTANCE = "https://redlib.catsarch.com"
+    const val DEFAULT_INSTANCE = "https://macbook.tail2b85a5.ts.net:8443"
 
     private const val LIST_URL =
         "https://raw.githubusercontent.com/redlib-org/redlib-instances/main/instances.json"
