@@ -153,28 +153,6 @@ object PostParser {
         return doc.select("div.gallery figure img[src]")
             .map { absolutize(it.attr("src"), baseUrl) }
             .filter { it.isNotBlank() }
-            .map { downscaleGalleryUrl(it) }
-    }
-
-    /**
-     * Reddit serves gallery images at very large widths (e.g. 4284px), which
-     * is needlessly heavy for phone rendering and can make the gallery screen
-     * stall or fail to load. Keep the same image, just request a phone-sized
-     * rendition.
-     */
-    private fun downscaleGalleryUrl(url: String): String {
-        val q = url.indexOf('?')
-        if (q < 0) return url
-        val path = url.substring(0, q)
-        val query = url.substring(q + 1)
-        val downscaled = query.split('&').joinToString("&") { pair ->
-            val eq = pair.indexOf('=')
-            if (eq < 0) pair else {
-                val k = pair.substring(0, eq)
-                if (k == "width") "width=1600" else pair
-            }
-        }
-        return "$path?$downscaled"
     }
 
     private fun absolutize(src: String, baseUrl: String): String = when {
