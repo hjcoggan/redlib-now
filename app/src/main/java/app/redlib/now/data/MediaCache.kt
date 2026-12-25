@@ -378,10 +378,14 @@ object MediaCache {
 
     /** Copy all A/V samples from a single source into a fresh progressive MP4. */
     private fun remux(src: File, dst: File): Boolean {
+        var extractor: MediaExtractor? = null
+        var muxer: MediaMuxer? = null
+        var muxerStarted = false
         try {
-            val ex = MediaExtractor()
+            val ex = MediaExtractor().also { extractor = it }
             ex.setDataSource(src.absolutePath)
             val mux = MediaMuxer(dst.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                .also { muxer = it }
             val indexMap = HashMap<Int, Int>()
             for (i in 0 until ex.trackCount) {
                 val fmt: MediaFormat = ex.getTrackFormat(i)
@@ -392,13 +396,13 @@ object MediaCache {
                 }
             }
             if (indexMap.isEmpty()) {
-                mux.release(); ex.release()
                 Logd.w("remux: no video/audio tracks in source")
                 return false
             }
             val buf = ByteBuffer.allocate(2 * 1024 * 1024)
             val info = MediaCodec.BufferInfo()
             mux.start()
+            muxerStarted = true
             var samplesWritten = 0
             while (true) {
                 val trackIdx = ex.sampleTrackIndex
@@ -414,7 +418,8 @@ object MediaCache {
                 samplesWritten++
                 if (!ex.advance()) break
             }
-            mux.stop(); mux.release(); ex.release()
+            mux.stop()
+            muxerStarted = false
             if (samplesWritten == 0 || dst.length() < MIN_MEDIA_BYTES) {
                 Logd.w("remux: empty/too-small (samples=$samplesWritten, size=${dst.length()})")
                 dst.delete()
@@ -426,6 +431,18 @@ object MediaCache {
             Logd.e("remux failed", t)
             dst.delete()
             return false
+        } finally {
+            if (muxerStarted) {
+                try { muxer?.stop() } catch (t: Throwable) {
+                    Logd.w("remux: stop during cleanup failed: ${t.message}")
+                }
+            }
+            try { muxer?.release() } catch (t: Throwable) {
+                Logd.w("remux: muxer release failed: ${t.message}")
+            }
+            try { extractor?.release() } catch (t: Throwable) {
+                Logd.w("remux: extractor release failed: ${t.message}")
+            }
         }
     }
 
