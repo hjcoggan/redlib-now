@@ -91,7 +91,7 @@ class RedlibClient(
             try {
                 Logd.i("fetch: GET $base$path")
                 val resp = fetchInternal(base, path)
-                    ?: throw Exception("Instance returned no usable content")
+                    ?: throw InstanceDeadException(IllegalStateException("Instance returned no usable content"))
                 currentBase.set(resp.baseUrl)
                 if (resp.switchedInstance) {
                     Logd.i("fetch: load balancer moved us to ${resp.baseUrl}")
