@@ -86,6 +86,41 @@ object Http {
         resp
     }
 
+    /**
+     * Solve and retry a single request when a server returns an actual Anubis
+     * challenge page. Checking the HTML marker avoids turning unrelated 401,
+     * 403, or 429 responses from media hosts into extra auth requests.
+     */
+    private fun anubisRetryInterceptor() = Interceptor { chain ->
+        val request = chain.request()
+        val response = chain.proceed(request)
+        if (request.method != "GET" && request.method != "HEAD") {
+            return@Interceptor response
+        }
+
+        val htmlResponse = response.header("Content-Type")
+            ?.contains("text/html", ignoreCase = true) == true
+        val errorResponse = response.code == 401 || response.code == 403 || response.code == 429
+        if (!htmlResponse && !errorResponse) return@Interceptor response
+
+        val bodyPrefix = response.peekBody(128L * 1024L).string()
+        if (!Anubis.isChallenge(bodyPrefix)) return@Interceptor response
+
+        val challengedUrl = response.request.url
+        val origin = challengedUrl.newBuilder()
+            .encodedPath("/")
+            .query(null)
+            .fragment(null)
+            .build()
+            .toString()
+            .trimEnd('/')
+        if (!refreshAuth(origin)) return@Interceptor response
+
+        Logd.i("Anubis challenge cleared for " + origin + "; retrying " + request.url)
+        response.close()
+        chain.proceed(request)
+    }
+
     private fun baseBuilder(): OkHttpClient.Builder =
         OkHttpClient.Builder()
             .cookieJar(cookieJar)
@@ -97,9 +132,8 @@ object Http {
     /** No Anubis auto-retry — for pass-challenge and ensureAuth only. */
     val rawClient: OkHttpClient = baseBuilder().build()
 
-    /**
-     * App + Coil client. On challenge HTML / 401-403-429, re-auth and retry
-     * several times with backoff. Never "give up after one challenge."
-     */
-    val client: OkHttpClient = baseBuilder().build()
+    /** App + Coil client with a single retry after solving an Anubis challenge. */
+    val client: OkHttpClient = baseBuilder()
+        .addInterceptor(anubisRetryInterceptor())
+        .build()
 }
