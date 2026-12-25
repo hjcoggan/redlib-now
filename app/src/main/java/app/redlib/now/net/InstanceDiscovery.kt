@@ -30,7 +30,11 @@ object InstanceDiscovery {
 
     suspend fun fetchInstanceUrls(): List<String> = withContext(Dispatchers.IO) {
         val urls = try {
-            val body = URL(LIST_URL).readText()
+            val connection = URL(LIST_URL).openConnection().apply {
+                connectTimeout = 15_000
+                readTimeout = 30_000
+            }
+            val body = connection.getInputStream().bufferedReader().use { it.readText() }
             Regex(""""url"\s*:\s*"(https://[^"]+)"""")
                 .findAll(body)
                 .map { it.groupValues[1].removeSuffix("/") }
